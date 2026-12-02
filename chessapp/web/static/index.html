@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chess Offline</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body {
+    background: #1a1a1a;
+    color: #f0f0f0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    padding: 12px;
+  }
+  .app {
+    display: flex;
+    gap: 18px;
+    background: #202020;
+    padding: 16px;
+    border-radius: 8px;
+    box-shadow: 0 8px 28px rgba(0,0,0,0.55);
+    max-width: 960px;
+    width: 100%;
+  }
+  .board-wrap {
+    flex: 0 0 auto;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  .board {
+    display: grid;
+    grid-template-columns: repeat(8, 60px);
+    grid-template-rows: repeat(8, 60px);
+    border: 2px solid #3a3a3a;
+    user-select: none;
+  }
+  .sq {
+    width: 60px;
+    height: 60px;
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+  }
+  /* Themes */
+  .theme-green .sq.light { background: #eeeed2; }
+  .theme-green .sq.dark  { background: #769656; }
+  .theme-wood  .sq.light { background: #f0d9b5; }
+  .theme-wood  .sq.dark  { background: #b58863; }
+  .theme-blue  .sq.light { background: #dee3e6; }
+  .theme-blue  .sq.dark  { background: #8ca2ad; }
+
+  .sq.last-move { background: #baca44 !important; }
+  .sq.selected  { background: #f6f669 !important; }
+  .sq.hint-sq   { outline: 3px solid #38bdf8; outline-offset: -3px; }
+  .sq.in-check  { background: #e05252 !important; }
+
+  .coord-rank {
+    position: absolute;
+    top: 2px;
+    left: 3px;
+    font-size: 10px;
+    font-weight: 700;
+    pointer-events: none;
+  }
+  .coord-file {
+    position: absolute;
+    bottom: 1px;
+    right: 3px;
+    font-size: 10px;
+    font-weight: 700;
+    pointer-events: none;
+  }
+  .sq.light .coord-rank, .sq.light .coord-file { color: #5b7542; }
+  .sq.dark  .coord-rank, .sq.dark  .coord-file { color: #eeeed2; }
+
+  .legal-dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: rgba(20, 20, 20, 0.25);
+    pointer-events: none;
+  }
+  .legal-cap {
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    border: 4px solid rgba(20, 20, 20, 0.28);
+    pointer-events: none;
+  }
+  .piece-svg {
+    width: 48px;
+    height: 48px;
+    pointer-events: none;
+  }
+
+  /* Sidebar */
+  .sidebar {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 280px;
+  }
+  .player-card {
+    background: #2b2b2b;
+    border-radius: 6px;
+    padding: 10px 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .player-title {
+    font-size: 14px;
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+  .captured-row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-height: 20px;
+    font-size: 15px;
+    color: #cfcfcf;
+  }
+  .mat-diff {
+    font-size: 12px;
+    font-weight: 700;
+    color: #9e9e9e;
+    margin-left: 4px;
+  }
+  .clock-box {
+    background: #383838;
+    padding: 6px 14px;
+    border-radius: 4px;
+    font-size: 16px;
+    font-weight: 700;
+    min-width: 72px;
+    text-align: center;
+    color: #e0e0e0;
+  }
+  .clock-box.active {
+    background: #6ca042;
+    color: #ffffff;
+  }
+
+  .move-list {
+    background: #262626;
+    border: 1px solid #353535;
+    border-radius: 6px;
+    height: 155px;
+    overflow-y: auto;
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+  .move-row {
+    display: grid;
+    grid-template-columns: 34px 1fr 1fr;
+    padding: 3px 4px;
+    align-items: center;
+  }
+  .move-num { color: #8c8c8c; }
+  .move-cell {
+    padding: 2px 6px;
+    border-radius: 4px;
+    display: inline-block;
+    width: fit-content;
+  }
+  .move-cell.latest {
+    background: #779f46;
+    color: #111;
+    font-weight: 700;
+  }
+
+  .status-line {
+    font-size: 14px;
+    font-weight: 700;
+    color: #f4f4f4;
+    padding: 2px 0;
+  }
+
+  .btn {
+    border: none;
+    border-radius: 5px;
+    padding: 9px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    background: #2f2f2f;
+    color: #eaeaea;
+    transition: opacity 0.15s;
+  }
+  .btn:hover:not(:disabled) { opacity: 0.9; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-green { background: #6ca042; color: #fff; font-size: 14px; }
+  .btn-red   { background: #7f3535; color: #f5d0d0; }
+
+  .btn-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .theme-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    color: #bdbdbd;
+  }
+  select, input[type="number"] {
+    background: #333;
+    color: #f0f0f0;
+    border: 1px solid #4a4a4a;
+    border-radius: 4px;
+    padding: 5px 8px;
+    font-size: 13px;
+  }
+  .theme-row select { flex: 1; }
+
+  /* Modals */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.62);
+    display: none;
+    justify-content: center;
+    align-items: center;
+    z-index: 50;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-box {
+    background: #2a2a2a;
+    border: 1px solid #444;
+    border-radius: 8px;
+    padding: 20px;
+    width: 440px;
+    max-width: 94vw;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.7);
+  }
+  .modal-title {
+    font-size: 17px;
+    font-weight: 700;
+    margin-bottom: 14px;
+  }
+  fieldset {
+    border: 1px solid #454545;
+    border-radius: 6px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+  }
+  legend {
+    padding: 0 6px;
+    font-size: 12px;
+    color: #b5b5b5;
+  }
+  .radio-row {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    font-size: 13px;
+  }
+  .radio-row label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+  .level-desc {
+    font-size: 12px;
+    color: #a8a8a8;
+    margin-top: 6px;
+  }
+  .time-inputs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    padding-left: 20px;
+    font-size: 13px;
+  }
+  .time-inputs input { width: 58px; }
+  .modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 14px;
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="board-wrap">
+    <div id="board" class="board theme-green"></div>
+  </div>
+
+  <div class="sidebar">
+    <!-- Top (Opponent) Card -->
+    <div class="player-card">
+      <div>
+        <div id="topName" class="player-title">Bot Dễ (~800) · Đen</div>
+        <div id="topCap" class="captured-row"></div>
+      </div>
+      <div id="topClock" class="clock-box">∞</div>
+    </div>
+
+    <!-- Move History -->
+    <div id="moveList" class="move-list"></div>
+
+    <!-- Status -->
+    <div id="statusLine" class="status-line">Lượt của bạn</div>
+
+    <!-- Controls -->
+    <button id="btnNew" class="btn btn-green">Ván mới</button>
+    <div class="btn-grid">
+      <button id="btnUndo" class="btn">Đi lại</button>
+      <button id="btnHint" class="btn">Gợi ý</button>
+      <button id="btnFlip" class="btn">Lật bàn cờ</button>
+      <button id="btnPgn" class="btn">Lưu PGN</button>
+      <button id="btnResign" class="btn btn-red">Đầu hàng</button>
+      <button id="btnQuit" class="btn">Thoát</button>
+    </div>
+
+    <div class="theme-row">
+      <label for="themeSelect">Giao diện:</label>
+      <select id="themeSelect">
+        <option value="theme-green">Xanh lá</option>
+        <option value="theme-wood">Gỗ cổ điển</option>
+        <option value="theme-blue">Xanh dương</option>
+      </select>
+    </div>
+
+    <!-- Bottom (Player) Card -->
+    <div class="player-card">
+      <div>
+        <div id="botName" class="player-title">Bạn · Trắng</div>
+        <div id="botCap" class="captured-row"></div>
+      </div>
+      <div id="botClock" class="clock-box active">∞</div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Ván mới -->
+<div id="newModal" class="modal-backdrop open">
+  <div class="modal-box">
+    <div class="modal-title">Ván mới</div>
+
+    <fieldset>
+      <legend>Bạn cầm quân</legend>
+      <div class="radio-row">
+        <label><input type="radio" name="side" value="w" checked> Trắng (đi trước)</label>
+        <label><input type="radio" name="side" value="b"> Đen</label>
+        <label><input type="radio" name="side" value="random"> Ngẫu nhiên</label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Đối thủ (bot)</legend>
+      <select id="botLevel" style="width: 100%;">
+        <option value="easy">Dễ (~800 Elo)</option>
+        <option value="medium">Trung bình (~1200 Elo)</option>
+        <option value="hard">Khó (~1600 Elo)</option>
+      </select>
+      <div id="levelDesc" class="level-desc">Hiểu luật cơ bản, nhìn trước 1-2 nước, thỉnh thoảng mắc lỗi.</div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Chế độ chơi</legend>
+      <div style="display:flex; flex-direction:column; gap:8px; font-size:13px;">
+        <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+          <input type="radio" name="mode" value="free" checked>
+          Chơi tự do (không giới hạn thời gian, có thể đi lại nước)
+        </label>
+        <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+          <input type="radio" name="mode" value="timed">
+          Chơi theo giờ
+        </label>
+        <div style="padding-left:20px;">
+          <select id="timePreset">
+            <option value="10">10 phút</option>
+            <option value="5">5 phút</option>
+            <option value="3">3 phút</option>
+          </select>
+        </div>
+        <div class="time-inputs">
+          <span>Phút:</span>
+          <input id="inpMinutes" type="number" min="1" max="120" value="10">
+          <span>Cộng thêm (giây/nước):</span>
+          <input id="inpInc" type="number" min="0" max="60" value="0">
+        </div>
+      </div>
+    </fieldset>
+
+    <div class="modal-actions">
+      <button id="btnCancelNew" class="btn">Hủy</button>
+      <button id="btnStartNew" class="btn btn-green">Bắt đầu</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Kết thúc ván -->
+<div id="overModal" class="modal-backdrop">
+  <div class="modal-box" style="width: 360px;">
+    <div class="modal-title">Kết thúc ván</div>
+    <div id="overText" style="font-size:14px; margin-bottom:18px;">Bot thắng! (Đầu hàng)</div>
+    <div class="modal-actions">
+      <button id="btnOkOver" class="btn btn-green">OK</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const FILES = ["a","b","c","d","e","f","g","h"];
+const LEVEL_TEXT = {
+  easy: "Hiểu luật cơ bản, nhìn trước 1-2 nước, thỉnh thoảng mắc lỗi.",
+  medium: "Tính toán chiến thuật cơ bản 2-3 nước, biết kiểm soát trung tâm.",
+  hard: "Tính toán sâu hơn, ưu tiên ăn quân và thế trận chặt chẽ."
+};
+
+const UNICODE_CAP = {
+  p: "♟", n: "♞", b: "♝", r: "♜", q: "♛",
+  P: "♙", N: "♘", B: "♗", R: "♖", Q: "♕"
+};
+
+function pieceSVG(p) {
+  const isW = p === p.toUpperCase();
+  const fill = isW ? "#ffffff" : "#1f1f1f";
+  const stroke = isW ? "#1f1f1f" : "#9bd464";
+  const sw = isW ? "2.1" : "1.6";
+  const t = p.toLowerCase();
+  let inner = "";
+  if (t === "p") {
+    inner = `<circle cx="22.5" cy="13" r="5" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+             <path d="M15 36h15l-2-10c2-2 2-6-1-7h-9c-3 1-3 5-1 7l-2 10z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+             <rect x="11" y="36" width="23" height="4" rx="1.5" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
+  } else if (t === "r") {
+    inner = `<path d="M12 10h4v4h4v-4h5v4h4v-4h4v7l-3 3v14l3 3v3H12v-3l3-3V20l-3-3v-7z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+  } else if (t === "n") {
+    inner = `<path d="M14 37h19v-3l-3-3c1-6 0-14-6-18l-2-4-3 3c-4 1-7 5-7 9 0 2 2 3 4 3l3-2c0 4-3 7-5 9v6z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
+             <circle cx="19" cy="16" r="1.4" fill="${stroke}"/>`;
+  } else if (t === "b") {
+    inner = `<circle cx="22.5" cy="8.5" r="2.5" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+             <path d="M16 34h13l2-11c0-6-4-11-8.5-12C18 12 14 17 14 23l2 11z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+             <path d="M22.5 16v7M19.5 19.5h6" stroke="${stroke}" stroke-width="2" stroke-linecap="round"/>
+             <rect x="11" y="35" width="23" height="4" rx="1.5" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
+  } else if (t === "q") {
+    inner = `<circle cx="9" cy="14" r="2" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>
+             <circle cx="16" cy="10" r="2" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>
+             <circle cx="22.5" cy="9" r="2" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>
+             <circle cx="29" cy="10" r="2" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>
+             <circle cx="36" cy="14" r="2" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>
+             <path d="M10 16l4 18h17l4-18-6 9-6.5-13-6.5 13-6-9z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
+             <rect x="12" y="35" width="21" height="4" rx="1.5" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
+  } else if (t === "k") {
+    inner = `<path d="M22.5 6v6M19.5 9h6" stroke="${stroke}" stroke-width="2.2" stroke-linecap="round"/>
+             <path d="M14 34h17l2-12c0-5-4-8-10.5-8S12 17 12 22l2 12z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+             <rect x="11" y="35" width="23" height="4" rx="1.5" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
+  }
+  return `<svg class="piece-svg" viewBox="0 0 45 45">${inner}</svg>`;
+}
+
+let state = null;
+let selectedSq = null;
+let hintSquares = [];
+let flipped = false;
+let shownOverModal = false;
+
+async function api(url, method = "GET", body = null) {
+  const opts = { method, headers: {} };
+  if (body !== null) {
+    opts.headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(body);
+  }
+  const res = await fetch(url, opts);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Lỗi máy chủ");
+  return data;
+}
+
+function fmtTime(sec, mode) {
+  if (mode === "free") return "∞";
+  const s = Math.max(0, Math.ceil(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+}
+
+function renderCaptured(el, pieces, diff) {
+  let html = pieces.map(p => `<span>${UNICODE_CAP[p] || ""}</span>`).join("");
+  if (diff > 0) html += `<span class="mat-diff">+${diff}</span>`;
+  el.innerHTML = html;
+}
+
+function renderBoard() {
+  if (!state) return;
+  const boardEl = document.getElementById("board");
+  boardEl.innerHTML = "";
+  const legalTargets = selectedSq ? (state.legal_moves[selectedSq] || []) : [];
+
+  for (let rowIdx = 0; rowIdx < 8; rowIdx++) {
+    for (let colIdx = 0; colIdx < 8; colIdx++) {
+      const r = flipped ? 7 - rowIdx : rowIdx;
+      const c = flipped ? 7 - colIdx : colIdx;
+      const sqName = `${FILES[c]}${8 - r}`;
+      const isLight = (r + c) % 2 === 0;
+      const piece = state.grid[r][c];
+
+      const sqDiv = document.createElement("div");
+      sqDiv.className = "sq " + (isLight ? "light" : "dark");
+      if (state.last_move && state.last_move.includes(sqName)) sqDiv.classList.add("last-move");
+      if (selectedSq === sqName) sqDiv.classList.add("selected");
+      if (hintSquares.includes(sqName)) sqDiv.classList.add("hint-sq");
+      if (state.in_check && piece && ((state.turn === "w" && piece === "K") || (state.turn === "b" && piece === "k"))) {
+        sqDiv.classList.add("in-check");
+      }
+
+      if (colIdx === 0) {
+        const rk = document.createElement("span");
+        rk.className = "coord-rank";
+        rk.textContent = String(8 - r);
+        sqDiv.appendChild(rk);
+      }
+      if (rowIdx === 7) {
+        const fl = document.createElement("span");
+        fl.className = "coord-file";
+        fl.textContent = FILES[c];
+        sqDiv.appendChild(fl);
+      }
+
+      if (piece) {
+        sqDiv.insertAdjacentHTML("beforeend", pieceSVG(piece));
+      }
+
+      if (legalTargets.includes(sqName)) {
+        const marker = document.createElement("div");
+        marker.className = piece ? "legal-cap" : "legal-dot";
+        sqDiv.appendChild(marker);
+      }
+
+      sqDiv.addEventListener("click", () => onSquareClick(sqName, piece));
+      boardEl.appendChild(sqDiv);
+    }
+  }
+}
+
+function renderSidebar() {
+  if (!state) return;
+  const humanIsWhite = state.human_color === "w";
+  const topColor = flipped ? state.human_color : state.bot_color;
+  const botColor = flipped ? state.bot_color : state.human_color;
+
+  const nameFor = (col) => {
+    const sideStr = col === "w" ? "Trắng" : "Đen";
+    if (col === state.human_color) return `Bạn · ${sideStr}`;
+    return `${state.bot_label} · ${sideStr}`;
+  };
+
+  document.getElementById("topName").textContent = nameFor(topColor);
+  document.getElementById("botName").textContent = nameFor(botColor);
+
+  const topCap = topColor === "w" ? state.captured.w_captured : state.captured.b_captured;
+  const topDiff = topColor === "w" ? state.captured.w_diff : state.captured.b_diff;
+  const botCap = botColor === "w" ? state.captured.w_captured : state.captured.b_captured;
+  const botDiff = botColor === "w" ? state.captured.w_diff : state.captured.b_diff;
+
+  renderCaptured(document.getElementById("topCap"), topCap, topDiff);
+  renderCaptured(document.getElementById("botCap"), botCap, botDiff);
+
+  const topTime = topColor === "w" ? state.white_time : state.black_time;
+  const botTime = botColor === "w" ? state.white_time : state.black_time;
+  const topClock = document.getElementById("topClock");
+  const botClock = document.getElementById("botClock");
+  topClock.textContent = fmtTime(topTime, state.mode);
+  botClock.textContent = fmtTime(botTime, state.mode);
+  topClock.classList.toggle("active", !state.over && state.turn === topColor);
+  botClock.classList.toggle("active", !state.over && state.turn === botColor);
+
+  // Move list
+  const moveListEl = document.getElementById("moveList");
+  const hist = state.san_history;
+  let rowsHtml = "";
+  for (let i = 0; i < hist.length; i += 2) {
+    const num = i / 2 + 1;
+    const wCls = (i === hist.length - 1) ? "move-cell latest" : "move-cell";
+    const bCls = (i + 1 === hist.length - 1) ? "move-cell latest" : "move-cell";
+    const bText = hist[i + 1] || "";
+    rowsHtml += `<div class="move-row">
+      <span class="move-num">${num}.</span>
+      <span><span class="${wCls}">${hist[i]}</span></span>
+      <span>${bText ? `<span class="${bCls}">${bText}</span>` : ""}</span>
+    </div>`;
+  }
+  moveListEl.innerHTML = rowsHtml;
+  moveListEl.scrollTop = moveListEl.scrollHeight;
+
+  // Status
+  const statusEl = document.getElementById("statusLine");
+  if (state.over) {
+    statusEl.textContent = state.result_text;
+  } else if (state.thinking) {
+    statusEl.textContent = "Bot đang suy nghĩ...";
+  } else if (state.turn === state.human_color) {
+    statusEl.textContent = state.in_check ? "Chiếu tướng! Lượt của bạn" : "Lượt của bạn";
+  } else {
+    statusEl.textContent = "Đang chờ nước đi...";
+  }
+
+  document.getElementById("btnUndo").disabled = !state.can_undo || state.thinking;
+  document.getElementById("btnHint").disabled = state.over || state.thinking || state.turn !== state.human_color;
+  document.getElementById("btnResign").disabled = state.over;
+
+  if (state.over && !shownOverModal) {
+    shownOverModal = true;
+    document.getElementById("overText").textContent = state.result_text;
+    document.getElementById("overModal").classList.add("open");
+  }
+}
+
+function renderAll() {
+  renderBoard();
+  renderSidebar();
+}
+
+async function onSquareClick(sqName, piece) {
+  if (!state || state.over || state.thinking || state.turn !== state.human_color) return;
+
+  if (selectedSq && (state.legal_moves[selectedSq] || []).includes(sqName)) {
+    const from = selectedSq;
+    selectedSq = null;
+    hintSquares = [];
+    try {
+      state = await api("/api/move", "POST", { from, to: sqName, promo: "q" });
+      renderAll();
+    } catch (e) {
+      alert(e.message);
+    }
+    return;
+  }
+
+  if (piece) {
+    const isWhitePiece = piece === piece.toUpperCase();
+    if ((state.human_color === "w" && isWhitePiece) || (state.human_color === "b" && !isWhitePiece)) {
+      selectedSq = (selectedSq === sqName) ? null : sqName;
+      renderBoard();
+      return;
+    }
+  }
+
+  selectedSq = null;
+  renderBoard();
+}
+
+// Event bindings
+document.getElementById("botLevel").addEventListener("change", (e) => {
+  document.getElementById("levelDesc").textContent = LEVEL_TEXT[e.target.value] || "";
+});
+document.getElementById("timePreset").addEventListener("change", (e) => {
+  document.getElementById("inpMinutes").value = e.target.value;
+});
+document.getElementById("themeSelect").addEventListener("change", (e) => {
+  const b = document.getElementById("board");
+  b.className = "board " + e.target.value;
+});
+
+document.getElementById("btnNew").addEventListener("click", () => {
+  document.getElementById("newModal").classList.add("open");
+});
+document.getElementById("btnCancelNew").addEventListener("click", () => {
+  document.getElementById("newModal").classList.remove("open");
+});
+document.getElementById("btnStartNew").addEventListener("click", async () => {
+  const side = document.querySelector('input[name="side"]:checked').value;
+  const level = document.getElementById("botLevel").value;
+  const mode = document.querySelector('input[name="mode"]:checked').value;
+  const minutes = parseInt(document.getElementById("inpMinutes").value || "10", 10);
+  const increment = parseInt(document.getElementById("inpInc").value || "0", 10);
+  document.getElementById("newModal").classList.remove("open");
+  selectedSq = null;
+  hintSquares = [];
+  shownOverModal = false;
+  state = await api("/api/new", "POST", { color: side, level, mode, minutes, increment });
+  flipped = (state.human_color === "b");
+  renderAll();
+});
+
+document.getElementById("btnUndo").addEventListener("click", async () => {
+  selectedSq = null;
+  hintSquares = [];
+  shownOverModal = false;
+  state = await api("/api/undo", "POST", {});
+  renderAll();
+});
+
+document.getElementById("btnHint").addEventListener("click", async () => {
+  const res = await api("/api/hint", "POST", {});
+  hintSquares = res.hint || [];
+  renderBoard();
+});
+
+document.getElementById("btnFlip").addEventListener("click", () => {
+  flipped = !flipped;
+  renderAll();
+});
+
+document.getElementById("btnPgn").addEventListener("click", () => {
+  window.location.href = "/api/pgn";
+});
+
+document.getElementById("btnResign").addEventListener("click", async () => {
+  state = await api("/api/resign", "POST", {});
+  renderAll();
+});
+
+document.getElementById("btnQuit").addEventListener("click", async () => {
+  try { await api("/api/quit", "POST", {}); } catch (_) {}
+  document.body.innerHTML = "<div style='color:#eee;font-size:16px;'>Đã tắt ứng dụng Chess Offline. Bạn có thể đóng tab này.</div>";
+});
+
+document.getElementById("btnOkOver").addEventListener("click", () => {
+  document.getElementById("overModal").classList.remove("open");
+});
+
+// Poll server state every 400ms
+setInterval(async () => {
+  try {
+    const fresh = await api("/api/state");
+    if (JSON.stringify(fresh) !== JSON.stringify(state)) {
+      state = fresh;
+      renderAll();
+    }
+  } catch (_) {}
+}, 400);
+
+(async () => {
+  state = await api("/api/state");
+  renderAll();
+})();
+</script>
+</body>
+</html>

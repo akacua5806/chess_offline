@@ -1,0 +1,1 @@
+"""Chess Offline core package."""

@@ -1,0 +1,1 @@
+# Zero external dependencies - uses Python 3 standard library only (runs 100% offline on Haiku OS)
